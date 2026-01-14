@@ -10,8 +10,21 @@ from .serializers import (
 )
 from . import services, selectors
 
-class BookPagination(LimitOffsetPagination):
-    default_limit = 10
+
+def get_paginated_response(*, pagination_class, serializer_class, paginated_serializer_class, queryset, request, view):
+    paginator = pagination_class()
+    paginated_queryset = paginator.paginate_queryset(queryset, request, view=view)
+    
+    serializer = serializer_class(paginated_queryset, many=True)
+    
+    paginated_data = {
+        'count': paginator.count,
+        'next': paginator.get_next_link(),
+        'previous': paginator.get_previous_link(),
+        'results': serializer.data
+    }
+    
+    return Response(paginated_serializer_class(paginated_data).data)
 
 # --- Category Views ---
 
@@ -27,19 +40,14 @@ class CategoryListApi(APIView):
     def get(self, request):
         categories = selectors.category_list()
         
-        paginator = self.Pagination()
-        paginated_categories = paginator.paginate_queryset(categories, request, view=self)
-        
-        serializer = CategoryResponseSerializer(paginated_categories, many=True)
-        
-        paginated_response = {
-            'count': paginator.count,
-            'next': paginator.get_next_link(),
-            'previous': paginator.get_previous_link(),
-            'results': serializer.data
-        }
-        
-        return Response(PaginatedCategoryResponseSerializer(paginated_response).data)
+        return get_paginated_response(
+            pagination_class=self.Pagination,
+            serializer_class=CategoryResponseSerializer,
+            paginated_serializer_class=PaginatedCategoryResponseSerializer,
+            queryset=categories,
+            request=request,
+            view=self
+        )
 
     @extend_schema(
         request=CategoryRequestSerializer,
@@ -116,19 +124,14 @@ class BookListApi(APIView):
         category_name = request.query_params.get('category')
         books = selectors.book_list(category_name=category_name)
         
-        paginator = self.Pagination()
-        paginated_books = paginator.paginate_queryset(books, request, view=self)
-        
-        serializer = BookResponseSerializer(paginated_books, many=True)
-        
-        paginated_response = {
-            'count': paginator.count,
-            'next': paginator.get_next_link(),
-            'previous': paginator.get_previous_link(),
-            'results': serializer.data
-        }
-
-        return Response(PaginatedBookResponseSerializer(paginated_response).data)
+        return get_paginated_response(
+            pagination_class=self.Pagination,
+            serializer_class=BookResponseSerializer,
+            paginated_serializer_class=PaginatedBookResponseSerializer,
+            queryset=books,
+            request=request,
+            view=self
+        )
 
     @extend_schema(
         request=BookRequestSerializer,
